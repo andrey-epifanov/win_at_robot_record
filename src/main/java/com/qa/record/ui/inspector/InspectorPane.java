@@ -45,6 +45,7 @@ public final class InspectorPane extends BorderPane {
 
     private final PinkOverlay overlay = new PinkOverlay();
     private final ElementStore store = new ElementStore();
+    private Runnable onElementsChanged;   // notified when the remembered list changes
 
     private final Label status = new Label();
     private final TreeView<InspectElement> tree = new TreeView<>();
@@ -61,6 +62,7 @@ public final class InspectorPane extends BorderPane {
     private final Button refreshBtn = new Button();
     private final Button rememberBtn = new Button();
     private final Button ocrBtn = new Button();
+    private final Button saveShotBtn = new Button();
     private final Button deleteSavedBtn = new Button();
     private final Button renameSavedBtn = new Button();
 
@@ -74,6 +76,9 @@ public final class InspectorPane extends BorderPane {
     private int ocrIndex = -1;
     private boolean captureEnabled = true;
     private boolean follow = true;
+    private boolean frozen = false;      // latch: stop live-updating the tree/preview
+    private boolean wasMouseDown = false; // previous left-button state (for press lock)
+    private static final long OWN_PID = ProcessHandle.current().pid();
     private boolean inspectActive = false;  // win-element inspection mode (armed by button)
     private boolean frameHighlight = true;  // pink frame over the element while inspecting
     private java.awt.image.BufferedImage previewSource;  // full element capture
@@ -90,46 +95,9 @@ public final class InspectorPane extends BorderPane {
 
     private void build() {
         setPadding(new Insets(6));
-        setStyle("-fx-background-color: #2b2b2b;");
+        setStyle("-fx-background-color: #ffffff;");
 
-        // ---- menu bar (Options / Navigation / Action / Help) ----
-        MenuBar menuBar = new MenuBar();
-        menuBar.getStyleClass().add("inspector-menubar");
-
-        Menu optionsMenu = new Menu(I18n.t("menu.options"));
-        CheckMenuItem followItem = new CheckMenuItem(I18n.t("inspector.follow"));
-        followItem.setSelected(true);
-        followItem.selectedProperty().addListener((o, a, b) -> follow = b);
-        optionsMenu.getItems().add(followItem);
-
-        Menu navMenu = new Menu(I18n.t("menu.navigation"));
-        MenuItem refreshItem = new MenuItem(I18n.t("inspector.refresh"));
-        refreshItem.setOnAction(e -> rebuildTree());
-        navMenu.getItems().add(refreshItem);
-
-        Menu actionMenu = new Menu(I18n.t("menu.action"));
-        MenuItem shotItem = new MenuItem(I18n.t("inspector.saveScreenshot"));
-        shotItem.setOnAction(e -> screenshotSelection());
-        MenuItem remItem = new MenuItem(I18n.t("inspector.remember"));
-        remItem.setOnAction(e -> rememberSelection());
-        MenuItem ocrItem = new MenuItem(I18n.t("inspector.ocr"));
-        ocrItem.setOnAction(e -> toggleOcr());
-        actionMenu.getItems().addAll(shotItem, remItem, ocrItem);
-
-        Menu helpMenu = new Menu(I18n.t("menu.help"));
-        MenuItem aboutItem = new MenuItem(I18n.t("menu.about"));
-        aboutItem.setOnAction(e -> {
-            Alert a = new Alert(Alert.AlertType.INFORMATION);
-            a.setTitle(I18n.t("menu.about"));
-            a.setHeaderText(null);
-            a.setContentText(I18n.t("app.name") + "\n" + I18n.t("settings.about"));
-            a.showAndWait();
-        });
-        helpMenu.getItems().add(aboutItem);
-
-        menuBar.getMenus().addAll(optionsMenu, navMenu, actionMenu, helpMenu);
-
-        // ---- toolbar (inspect / follow / refresh / actions) ----
+        // ---- header toolbar (inspect / follow / frame / refresh / remember / shot / ocr) ----
         HBox toolbar = new HBox(8);
         toolbar.getStyleClass().add("ide-toolbar");
         inspectBtn.getStyleClass().add("toolbar-btn");
@@ -137,8 +105,10 @@ public final class InspectorPane extends BorderPane {
         frameBtn.getStyleClass().add("toolbar-btn");
         refreshBtn.getStyleClass().add("toolbar-btn");
         rememberBtn.getStyleClass().add("toolbar-btn");
+        saveShotBtn.getStyleClass().add("toolbar-btn");
         ocrBtn.getStyleClass().add("toolbar-btn");
-        toolbar.getChildren().addAll(inspectBtn, followBtn, frameBtn, refreshBtn, rememberBtn, ocrBtn);
+        toolbar.getChildren().addAll(inspectBtn, followBtn, frameBtn, refreshBtn,
+                rememberBtn, saveShotBtn, ocrBtn);
         inspectBtn.setGraphic(mouseCursorIcon());
         inspectBtn.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
         inspectBtn.setTooltip(new Tooltip(I18n.t("inspector.inspect")));
@@ -152,7 +122,7 @@ public final class InspectorPane extends BorderPane {
         inspectBtn.setId("inspector.inspectBtn");
 
         VBox top = new VBox(0);
-        top.getChildren().addAll(menuBar, toolbar);
+        top.getChildren().add(toolbar);
 
         // ---- left: element tree ----
         VBox left = new VBox(6);
@@ -172,7 +142,7 @@ public final class InspectorPane extends BorderPane {
         right.getChildren().add(header("Preview"));
         preview.setFitWidth(430);
         preview.setPreserveRatio(true);
-        preview.setStyle("-fx-border-color: #4b6eaf; -fx-border-width: 1;");
+        preview.setStyle("-fx-border-color: #d0d0d0; -fx-border-width: 1;");
         previewLayer.getStyleClass().add("crop-pane");
         previewLayer.getChildren().add(preview);
         cropSel.getStyleClass().add("crop-selection");
@@ -214,7 +184,12 @@ public final class InspectorPane extends BorderPane {
         refreshTexts();
         status.setText(I18n.t("inspector.idle"));
 
-        followBtn.setOnAction(e -> follow = followBtn.isSelected());
+        followBtn.setOnAction(e -> {
+            follow = followBtn.isSelected();
+            if (follow) {
+                frozen = false;   // resuming tracking unfreezes the latch
+            }
+        });
         inspectBtn.setOnAction(e -> setInspectActive(inspectBtn.isSelected()));
         frameBtn.setOnAction(e -> {
             frameHighlight = frameBtn.isSelected();
@@ -224,6 +199,7 @@ public final class InspectorPane extends BorderPane {
         });
         refreshBtn.setOnAction(e -> rebuildTree());
         rememberBtn.setOnAction(e -> rememberSelection());
+        saveShotBtn.setOnAction(e -> screenshotSelection());
         ocrBtn.setOnAction(e -> toggleOcr());
         deleteSavedBtn.setOnAction(e -> deleteSaved());
         renameSavedBtn.setOnAction(e -> renameSaved());
@@ -265,8 +241,13 @@ public final class InspectorPane extends BorderPane {
         timer = new AnimationTimer() {
             @Override
             public void handle(long now) {
-                if (captureEnabled && inspectActive && follow) {
+                if (!captureEnabled || !inspectActive || frozen) {
+                    return;
+                }
+                if (follow) {
                     pollHover();
+                } else {
+                    pollPressLock();
                 }
             }
         };
@@ -281,6 +262,8 @@ public final class InspectorPane extends BorderPane {
     private void setInspectActive(boolean active) {
         inspectActive = active;
         inspectBtn.setSelected(active);
+        frozen = false;
+        wasMouseDown = false;
         if (!active) {
             overlay.hide();
             status.setText(I18n.t("inspector.idle"));
@@ -310,16 +293,39 @@ public final class InspectorPane extends BorderPane {
         return g;
     }
 
+    /** Live tracking: Follow ON. The tree follows the cursor every frame. */
     private void pollHover() {
+        captureHover();
+    }
+
+    /**
+     * Follow OFF: wait for the user to press the left mouse button while the
+     * cursor is over a foreign element, then lock on it and stop tracking.
+     */
+    private void pollPressLock() {
+        boolean down = (com.qa.record.win.WinApi.INSTANCE.GetAsyncKeyState(0x01) & 0x8000) != 0;
+        boolean edge = down && !wasMouseDown;
+        wasMouseDown = down;
+        if (!edge) {
+            return;
+        }
+        if (captureHover() != null) {
+            frozen = true;
+        }
+    }
+
+    /** Resolve the element under the cursor; null if none/own window. */
+    private InspectElement captureHover() {
         com.sun.jna.platform.win32.WinDef.POINT pt = new com.sun.jna.platform.win32.WinDef.POINT();
         if (!com.qa.record.win.WinApi.INSTANCE.GetCursorPos(pt)) {
-            return;
+            return null;
         }
         InspectElement el = WinInspect.hitTest(pt.x, pt.y);
-        if (el == null) {
-            return;
+        if (el == null || el.pid() == OWN_PID) {
+            return null;
         }
         showElement(el, true);
+        return el;
     }
 
     private void showElement(InspectElement el, boolean fromHover) {
@@ -640,6 +646,11 @@ public final class InspectorPane extends BorderPane {
                     shot == null ? null : shot.toPath());
             store.add(stored);
             refreshSavedList();
+            if (onElementsChanged != null) {
+                onElementsChanged.run();
+            }
+            frozen = true;                  // stop live-updating the tree/preview
+            overlay.hide();
             status.setText(I18n.t("inspector.remembered") + ": " + name);
         } catch (Exception ex) {
             status.setText("save failed: " + ex.getMessage());
@@ -653,6 +664,9 @@ public final class InspectorPane extends BorderPane {
         }
         store.remove(sel);
         refreshSavedList();
+        if (onElementsChanged != null) {
+            onElementsChanged.run();
+        }
         status.setText(I18n.t("inspector.remembered") + " -> removed");
     }
 
@@ -673,6 +687,9 @@ public final class InspectorPane extends BorderPane {
                     sel.windowKey(), sel.windowTitle(), sel.screenshot());
             if (store.replace(sel, updated)) {
                 refreshSavedList();
+                if (onElementsChanged != null) {
+                    onElementsChanged.run();
+                }
             }
         });
     }
@@ -730,6 +747,7 @@ public final class InspectorPane extends BorderPane {
     private Label header(String key) {
         Label l = new Label(I18n.t(key));
         l.getStyleClass().add("section-header");
+        l.setStyle("-fx-padding: 0 15 0 0;");
         return l;
     }
 
@@ -782,6 +800,7 @@ public final class InspectorPane extends BorderPane {
         resetCropBtn.setText(I18n.t("inspector.cropReset"));
         refreshBtn.setText(I18n.t("inspector.refresh"));
         rememberBtn.setText(I18n.t("inspector.remember"));
+        saveShotBtn.setText(I18n.t("inspector.saveScreenshot"));
         ocrBtn.setText("OCR");
         deleteSavedBtn.setText(I18n.t("inspector.delete"));
         renameSavedBtn.setText(I18n.t("inspector.rename"));
@@ -789,6 +808,27 @@ public final class InspectorPane extends BorderPane {
 
     public ElementStore elementStore() {
         return store;
+    }
+
+    /** Replace the whole catalogue and refresh the UI + listeners. */
+    public void loadElements(ElementStore newStore) {
+        if (newStore == null) {
+            return;
+        }
+        // Rebuild the in-memory store from the loaded one.
+        var current = store;
+        store.clear();
+        for (com.qa.record.model.StoredElement s : newStore.all()) {
+            store.add(s);
+        }
+        refreshSavedList();
+        if (onElementsChanged != null) {
+            onElementsChanged.run();
+        }
+    }
+
+    public void setOnElementsChanged(Runnable r) {
+        this.onElementsChanged = r;
     }
 
     public void setCaptureEnabled(boolean v) {

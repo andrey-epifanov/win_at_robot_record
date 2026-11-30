@@ -31,6 +31,7 @@ public final class ActionRecorder {
     private final CopyOnWriteArrayList<RecorderStep> steps = new CopyOnWriteArrayList<>();
     private volatile boolean enabled;
     private boolean wasDown;
+    private boolean wasCheckKey;
     private final ObjectProperty<RecorderStep> lastStep;
     private final Consumer<List<RecorderStep>> onStepsChanged;
     private AnimationTimer timer;
@@ -71,6 +72,7 @@ public final class ActionRecorder {
         enabled = v;
         if (!enabled) {
             wasDown = false;
+            wasCheckKey = false;
         }
     }
 
@@ -80,6 +82,15 @@ public final class ActionRecorder {
 
     public void clear() {
         steps.clear();
+        notifyChanged();
+    }
+
+    /** Replace the whole step list (e.g. when loading a saved project). */
+    public void setSteps(List<RecorderStep> newSteps) {
+        steps.clear();
+        if (newSteps != null) {
+            steps.addAll(newSteps);
+        }
         notifyChanged();
     }
 
@@ -140,6 +151,23 @@ public final class ActionRecorder {
             }
         }
         wasDown = nowDown;
+
+        // Configured shortcut (default Insert) adds a check step for the element
+        // currently under the cursor.
+        int checkVk = RecorderSettings.checkVk();
+        if (checkVk > 0) {
+            boolean checkDown = (WinApi.INSTANCE.GetAsyncKeyState(checkVk) & 0x8000) != 0;
+            if (checkDown && !wasCheckKey) {
+                InspectElement el = WinInspect.hitTest(pt.x, pt.y);
+                if (el != null) {
+                    String expected = el.text() == null ? "" : el.text();
+                    log.info("Добавлена проверка по клавише: {} @ ({},{})", el.summary(), pt.x, pt.y);
+                    addStep(new RecorderStep(UIActionType.CHECK_TEXT, "Check text of " + el.summary(),
+                            el, null, false, false, expected));
+                }
+            }
+            wasCheckKey = checkDown;
+        }
     }
 
     private void notifyChanged() {

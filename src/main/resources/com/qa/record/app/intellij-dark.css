@@ -1,56 +1,56 @@
-/* IntelliJ IDEA Dark palette — used by win-at-robot-record */
+/* IntelliJ IDEA Light palette — used by win-at-robot-record */
 .root-pane {
-    -fx-background-color: #2b2b2b;
+    -fx-background-color: #ffffff;
 }
 
 .ide-toolbar {
-    -fx-background-color: #3c3f41;
+    -fx-background-color: #f7f7f7;
     -fx-padding: 6 10 6 10;
     -fx-spacing: 8;
-    -fx-border-color: transparent transparent #45494a transparent;
+    -fx-border-color: transparent transparent #d0d0d0 transparent;
     -fx-border-width: 0 0 1 0;
 }
 
 .brand-label {
-    -fx-text-fill: #6a6a6a;
+    -fx-text-fill: #9a9a9a;
     -fx-font-size: 12px;
     -fx-padding: 0 4 0 0;
 }
 
 .section-header {
-    -fx-text-fill: #9096a0;
+    -fx-text-fill: #6e6e6e;
     -fx-font-size: 11px;
     -fx-font-weight: bold;
 }
 
-/* ---- settings pane: bright, readable labels on the dark background ---- */
+/* ---- settings pane: dark text on the light background ---- */
 .settings-pane {
-    -fx-background-color: #2b2b2b;
+    -fx-background-color: #ffffff;
 }
 .settings-label {
-    -fx-text-fill: #dfe1e5;
+    -fx-text-fill: #303030;
     -fx-font-size: 13px;
     -fx-font-weight: bold;
 }
 .settings-pane .combo-box .list-cell,
 .settings-pane .combo-box-base .label {
-    -fx-text-fill: #bbbbbb;
+    -fx-text-fill: #303030;
 }
 .settings-pane .spinner .text-field {
-    -fx-text-fill: #bbbbbb;
-    -fx-background-color: #3c3f41;
+    -fx-text-fill: #303030;
+    -fx-background-color: #ffffff;
 }
 .settings-pane .check-box {
-    -fx-text-fill: #bbbbbb;
+    -fx-text-fill: #303030;
 }
 .settings-pane .check-box .box {
-    -fx-background-color: #3c3f41;
-    -fx-border-color: #5a5d5f;
+    -fx-background-color: #ffffff;
+    -fx-border-color: #bfbfbf;
 }
 
 /* ---- inspector: preview crop editor ---- */
 .crop-pane {
-    -fx-background-color: #1e1e1e;
+    -fx-background-color: #f7f7f7;
     -fx-border-color: #3574f0;
     -fx-border-width: 1;
 }
@@ -62,71 +62,101 @@
 
 .toolbar-btn {
     -fx-background-color: transparent;
-    -fx-text-fill: #bbbbbb;
+    -fx-text-fill: #303030;
     -fx-background-radius: 4;
     -fx-padding: 5 10 5 10;
 }
 .toolbar-btn:hover {
-    -fx-background-color: #4b6eaf;
-    -fx-text-fill: white;
+    -fx-background-color: #e8f0fe;
+    -fx-text-fill: #0a64c3;
 }
 .toolbar-btn:pressed {
-    -fx-background-color: #3e6dd7;
+    -fx-background-color: #d6eaff;
 }
 .toolbar-btn:selected,
 .toolbar-btn:armed:selected {
-    -fx-background-color: #3574f0;
-    -fx-text-fill: white;
+    -fx-background-color: #d6eaff;
+    -fx-text-fill: #0a64c3;
 }
 
 .content-pane {
-    -fx-background-color: #2b2b2b;
+    -fx-background-color: #ffffff;
 }
 
 .content-placeholder {
-    -fx-text-fill: #5f5f5f;
+    -fx-text-fill: #a0a0a0;
     -fx-font-size: 18px;
 }
 
 .status-bar {
-    -fx-background-color: #3c3f41;
+    -fx-background-color: #f7f7f7;
     -fx-padding: 4 10 4 10;
-    -fx-border-color: #45494a transparent transparent transparent;
+    -fx-border-color: #d0d0d0 transparent transparent transparent;
     -fx-border-width: 1 0 0 0;
 }
 
 .status-label {
-    -fx-text-fill: #8a8a8a;
+    -fx-text-fill: #6e6e6e;
     -fx-font-size: 11px;
 }
 
 /* Flattened, IDE-like controls */
 .button {
-    -fx-background-color: #3c3f41;
-    -fx-text-fill: #bbbbbb;
+    -fx-background-color: #ffffff;
+    -fx-text-fill: #1e1e1e;
     -fx-background-radius: 4;
     -fx-border-radius: 4;
+    -fx-border-color: #bfbfbf;
+    -fx-border-width: 1;
     -fx-padding: 5 12 5 12;
 }
 .button:hover {
-    -fx-background-color: #4b6eaf;
+    -fx-background-color: #e8f0fe;
+    -fx-text-fill: #0a64c3;
+}
+.button:default {
+    -fx-background-color: #0a64c3;
     -fx-text-fill: white;
+    -fx-border-color: #0a64c3;
+}
+.button:default:hover {
+    -fx-background-color: #0f6fd8;
 }
 
 .tooltip {
-    -fx-background-color: #3c3f41;
-    -fx-text-fill: #bbbbbb;
+    -fx-background-color: #f7f7f7;
+    -fx-text-fill: #303030;
     -fx-background-radius: 3;
 }
 
 .inspector-menubar {
-    -fx-background-color: #3c3f41;
+    -fx-background-color: #ffffff;
 }
 .inspector-menubar .menu {
     -fx-background-color: transparent;
-    -fx-text-fill: #bbbbbb;
+    -fx-text-fill: #303030;
 }
 .inspector-menubar .menu:hover {
-    -fx-background-color: #4b6eaf;
-    -fx-text-fill: white;
+    -fx-background-color: #e8f0fe;
+    -fx-text-fill: #0a64c3;
+}
+
+/* ---- top application bar: panel switchers styled like a menu ---- */
+.app-menubar {
+    -fx-background-color: #f7f7f7;
+    -fx-padding: 2 6 2 6;
+}
+.app-menubar .button {
+    -fx-background-color: transparent;
+    -fx-text-fill: #303030;
+    -fx-background-radius: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-padding: 6 12 6 12;
+    -fx-cursor: hand;
+}
+.app-menubar .button:hover,
+.app-menubar .button:focused {
+    -fx-background-color: #e8f0fe;
+    -fx-text-fill: #0a64c3;
 }

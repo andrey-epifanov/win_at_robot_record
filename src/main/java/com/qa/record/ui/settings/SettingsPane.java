@@ -23,6 +23,7 @@ public final class SettingsPane extends VBox {
     private final ComboBox<NameSettings.Truncation> truncCombo =
             new ComboBox<>(FXCollections.observableArrayList(NameSettings.Truncation.values()));
     private final ComboBox<String> rememberKeyCombo = new ComboBox<>();
+    private final ComboBox<String> checkKeyCombo = new ComboBox<>();
 
     public SettingsPane(Runnable onLanguageChanged) {
         this.onLanguageChanged = onLanguageChanged;
@@ -86,8 +87,23 @@ public final class SettingsPane extends VBox {
         remLabel.setId("settings.rememberKey.label");
         remLabel.getStyleClass().add("settings-label");
 
+        // recorder check-step shortcut (default Insert)
+        Label checkLabel = new Label();
+        checkLabel.setId("settings.checkKey.label");
+        checkLabel.getStyleClass().add("settings-label");
+        checkKeyCombo.getItems().addAll(
+                "INSERT", "DELETE", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12",
+                "HOME", "END", "PAGE_UP", "PAGE_DOWN", "MULTIPLY", "ADD", "SUBTRACT");
+        checkKeyCombo.setValue(com.qa.record.recorder.RecorderSettings.checkKey());
+        checkKeyCombo.setEditable(true);
+        checkKeyCombo.valueProperty().addListener((obs, old, val) -> {
+            if (val != null) {
+                com.qa.record.recorder.RecorderSettings.setCheckKey(val);
+            }
+        });
+
         getChildren().addAll(langLabel, combo, maxLabel, maxLenSpinner, truncLabel, truncCombo,
-                remLabel, rememberKeyCombo);
+                remLabel, rememberKeyCombo, checkLabel, checkKeyCombo);
     }
 
     public void refreshTexts() {
@@ -100,6 +116,8 @@ public final class SettingsPane extends VBox {
                 l.setText(I18n.t("settings.truncation"));
             } else if (n instanceof Label l && "settings.rememberKey.label".equals(l.getId())) {
                 l.setText(I18n.t("settings.rememberKey"));
+            } else if (n instanceof Label l && "settings.checkKey.label".equals(l.getId())) {
+                l.setText(I18n.t("settings.checkKey"));
             }
         }
     }

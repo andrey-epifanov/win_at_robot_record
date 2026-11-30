@@ -3,6 +3,7 @@ package com.qa.record.ui.recorder;
 import com.qa.record.i18n.I18n;
 import com.qa.record.model.InspectElement;
 import com.qa.record.model.RecorderStep;
+import com.qa.record.model.StoredElement;
 import com.qa.record.model.UIActionType;
 import com.qa.record.project.LoadedElement;
 import com.qa.record.recorder.ActionRecorder;
@@ -16,9 +17,16 @@ import javafx.beans.property.StringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
+import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
 import javafx.scene.control.cell.TextFieldTableCell;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.Circle;
+import javafx.scene.shape.Line;
+import javafx.scene.shape.Polygon;
+import javafx.scene.shape.Rectangle;
+import javafx.scene.Group;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import org.slf4j.Logger;
@@ -45,6 +53,8 @@ public final class RecorderPane extends BorderPane {
     private final TextField typeField = new TextField();
     private final TextField descField = new TextField();
     private final ComboBox<String> projectCombo = new ComboBox<>();
+    private final ComboBox<String> memoryCombo = new ComboBox<>();
+    private final Button applyMemoryBtn = new Button();
     private final Label status = new Label();
     private final Button recordBtn = new Button();
     private final Button stopBtn = new Button();
@@ -58,6 +68,7 @@ public final class RecorderPane extends BorderPane {
     private final Button applyProjectBtn = new Button();
 
     private final List<LoadedElement> projectElements = new ArrayList<>();
+    private final List<StoredElement> memoryElements = new ArrayList<>();
     private InspectElement currentTarget;
     private final Stage owner;
 
@@ -166,11 +177,11 @@ public final class RecorderPane extends BorderPane {
 
     private void build() {
         setPadding(new Insets(8));
-        setStyle("-fx-background-color: #2b2b2b;");
+        setStyle("-fx-background-color: #ffffff;");
 
         // ---- left: editable steps table ----
         VBox left = new VBox(6);
-        left.getChildren().add(new Label(I18n.t("recorder.steps")));
+        left.getChildren().add(sectionLabel("recorder.steps"));
         buildTable();
         VBox.setVgrow(table, Priority.ALWAYS);
         left.getChildren().add(table);
@@ -180,17 +191,32 @@ public final class RecorderPane extends BorderPane {
         stopBtn.getStyleClass().add("toolbar-btn");
         clearBtn.getStyleClass().add("toolbar-btn");
         playBtn.getStyleClass().add("toolbar-btn");
+        recordBtn.setGraphic(recordIcon());
+        stopBtn.setGraphic(stopIcon());
+        clearBtn.setGraphic(clearIcon());
+        playBtn.setGraphic(playIcon());
+        recordBtn.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+        stopBtn.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+        clearBtn.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+        playBtn.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
         recActions.getChildren().addAll(recordBtn, stopBtn, clearBtn, playBtn);
         left.getChildren().add(recActions);
 
-        // ---- right: element project + manual step editor + generate ----
+        // ---- right: element project + remembered elements + manual step editor + generate ----
         VBox right = new VBox(6);
-        right.getChildren().add(new Label(I18n.t("recorder.project")));
+        right.getChildren().add(sectionLabel("recorder.project"));
         HBox projBtn = new HBox(8);
         openProjectBtn.getStyleClass().add("toolbar-btn");
         projectCombo.setPrefWidth(360);
         projBtn.getChildren().addAll(openProjectBtn, projectCombo, applyProjectBtn);
         right.getChildren().add(projBtn);
+
+        right.getChildren().add(sectionLabel("recorder.memoryElements"));
+        HBox memRow = new HBox(8);
+        applyMemoryBtn.getStyleClass().add("toolbar-btn");
+        memoryCombo.setPrefWidth(360);
+        memRow.getChildren().addAll(memoryCombo, applyMemoryBtn);
+        right.getChildren().add(memRow);
 
         HBox row = new HBox(6);
         actionCombo.getItems().addAll("click", "type", "wait", "checkText", "checkScreenshot", "launch", "close");
@@ -227,6 +253,7 @@ public final class RecorderPane extends BorderPane {
         deleteStepBtn.setOnAction(e -> deleteSelectedStep());
         openProjectBtn.setOnAction(e -> openProject());
         applyProjectBtn.setOnAction(e -> applyProjectElement());
+        applyMemoryBtn.setOnAction(e -> applyMemoryElement());
     }
 
     private void buildTable() {
@@ -269,12 +296,10 @@ public final class RecorderPane extends BorderPane {
                 if (empty || r == null) {
                     setGraphic(null);
                     setText(null);
-                    setPrefWidth(0);
                 } else {
                     check.setSelected(r.useText.get());
                     setGraphic(check);
                     setText(r.useText.get() ? r.elementRef.get() : "image");
-                    setPrefWidth(320);
                 }
             }
         });
@@ -411,7 +436,7 @@ public final class RecorderPane extends BorderPane {
         String code = CodeGenerator.generate("GeneratedTest", "com.example", steps, false);
         TextArea area = new TextArea(code);
         area.setEditable(false);
-        area.setStyle("-fx-font-monospace; -fx-control-inner-background: #2b2b2b; -fx-text-fill: #bbbbbb;");
+        area.setStyle("-fx-font-monospace; -fx-control-inner-background: #ffffff; -fx-text-fill: #202020;");
         Dialog<Void> dlg = new Dialog<>();
         dlg.setTitle(I18n.t("recorder.generating"));
         dlg.getDialogPane().setContent(area);
@@ -486,6 +511,36 @@ public final class RecorderPane extends BorderPane {
         log.info("Применён элемент проекта: {}", le.name());
     }
 
+    private void applyMemoryElement() {
+        int idx = memoryCombo.getSelectionModel().getSelectedIndex();
+        if (idx < 0 || idx >= memoryElements.size()) {
+            return;
+        }
+        StoredElement se = memoryElements.get(idx);
+        currentTarget = se.element();
+        status.setText(I18n.t("recorder.apply") + ": " + se.nameOrDefault());
+        log.info("Применён запомненный элемент: {}", se.nameOrDefault());
+    }
+
+    /** Push the remembered elements into the recorder combo (from the inspector store). */
+    public void setAvailableElements(List<StoredElement> elements) {
+        memoryElements.clear();
+        memoryElements.addAll(elements);
+        memoryCombo.getItems().clear();
+        for (StoredElement se : memoryElements) {
+            memoryCombo.getItems().add(se.nameOrDefault());
+        }
+    }
+
+    public void refreshAvailableElements() {
+        // kept as a hook when showing the recorder; the list is refreshed on changes
+    }
+
+    /** Set the recorder's current element, exposed for the "Список элементов" menu. */
+    public void selectElement(InspectElement el) {
+        this.currentTarget = el;
+    }
+
     private void openProject() {
         FileChooser fc = new FileChooser();
         fc.setTitle(I18n.t("recorder.openProject"));
@@ -512,18 +567,73 @@ public final class RecorderPane extends BorderPane {
 
     public void refreshTexts() {
         recordBtn.setText(I18n.t("recorder.record"));
+        recordBtn.setTooltip(new Tooltip(I18n.t("recorder.record")));
         stopBtn.setText(I18n.t("recorder.stop"));
+        stopBtn.setTooltip(new Tooltip(I18n.t("recorder.stop")));
         clearBtn.setText(I18n.t("recorder.clear"));
+        clearBtn.setTooltip(new Tooltip(I18n.t("recorder.clear")));
         playBtn.setText(I18n.t("recorder.play"));
+        playBtn.setTooltip(new Tooltip(I18n.t("recorder.play")));
         generateBtn.setText(I18n.t("recorder.generate"));
         addBtn.setText(I18n.t("recorder.add"));
         updateBtn.setText(I18n.t("recorder.update"));
         deleteStepBtn.setText(I18n.t("recorder.delete"));
         openProjectBtn.setText(I18n.t("recorder.openProject"));
         applyProjectBtn.setText(I18n.t("recorder.applyElement"));
+        applyMemoryBtn.setText(I18n.t("recorder.applyElement"));
     }
 
     public void setCurrentElement(InspectElement el) {
         this.currentTarget = el;
+    }
+
+    /** The current recorded steps (for save). */
+    public List<RecorderStep> steps() {
+        return recorder.steps();
+    }
+
+    /** Replace the recorded steps (for open). */
+    public void loadSteps(List<RecorderStep> steps) {
+        recorder.setSteps(steps);
+    }
+
+    /** Section-title label with a right padding so it doesn't touch the edge. */
+    private Label sectionLabel(String key) {
+        Label l = new Label(I18n.t(key));
+        l.getStyleClass().add("section-header");
+        l.setStyle("-fx-padding: 0 15 0 0;");
+        return l;
+    }
+
+    // ---- player-style icons (stage of a filled circle / square / triangle) ----
+
+    private static Node recordIcon() {
+        Circle c = new Circle(7, Color.web("#d9534f"));
+        return new Group(c);
+    }
+
+    private static Node stopIcon() {
+        Rectangle r = new Rectangle(12, 12, Color.web("#303030"));
+        r.setArcWidth(2);
+        r.setArcHeight(2);
+        return new Group(r);
+    }
+
+    private static Node clearIcon() {
+        // a cross (x) symbol
+        Line a = new Line(3, 3, 13, 13);
+        Line b = new Line(13, 3, 3, 13);
+        a.setStroke(Color.web("#303030"));
+        a.setStrokeWidth(2);
+        b.setStroke(Color.web("#303030"));
+        b.setStrokeWidth(2);
+        return new Group(a, b);
+    }
+
+    private static Node playIcon() {
+        Polygon p = new Polygon();
+        p.getPoints().addAll(4.0, 2.0, 4.0, 14.0, 14.0, 8.0);
+        p.setFill(Color.web("#3574f0"));
+        return new Group(p);
     }
 }
